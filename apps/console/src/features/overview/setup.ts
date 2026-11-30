@@ -13,6 +13,9 @@ let previewErrors = {};
 let busy = false;
 
 const MAX_CAMERAS = 4;
+// Role-derived IDs stay tied to the role; anything else (a manually added USB
+// camera, an extra fixed camera) keeps the ID it was saved with.
+const STANDARD_CAMERA_IDS = new Set(["wrist_rgb", "wrist_second_rgb", "exterior_rgb"]);
 
 const el = (id) => document.getElementById(id);
 
@@ -90,11 +93,15 @@ function toDocument() {
   const cameras = draft.cameras.map((camera, index) => {
     const mount = camera.role === "exterior" ? "fixed" : "wrist";
     return {
-      id: cameraId(camera.role, index, draft.cameras),
+      // A camera loaded from the saved document keeps its id and driver, so a
+      // manually added USB camera survives a save from this page.
+      id: camera.id && !STANDARD_CAMERA_IDS.has(camera.id)
+        ? camera.id
+        : cameraId(camera.role, index, draft.cameras),
       label: camera.label || defaultLabel(camera.role, index, draft.cameras),
       enabled: true,
-      driver: "realsense",
-      model: camera.model || "D435i",
+      driver: camera.driver || "realsense",
+      model: camera.model || (camera.driver === "uvc" ? "UVC" : "D435i"),
       serial: camera.serial || "",
       width: camera.width || 640,
       height: camera.height || 480,
@@ -110,10 +117,12 @@ function fromDocument(document) {
   const robots = document.robots || [];
   const arms = robots.length === 2 ? 2 : 1;
   const cameras = (document.cameras || []).map((camera) => ({
+    id: camera.id,
     serial: camera.serial || "",
     role: camera.mount === "wrist"
       ? (camera.arm === "arm2" || String(camera.id).includes("second") ? "right" : "left")
       : "exterior",
+    driver: camera.driver || "realsense",
     model: camera.model,
     label: camera.label,
     width: camera.width,
@@ -293,6 +302,7 @@ function renderCameras() {
           camera.serial = select.value;
           const found = (discovery.cameras || []).find((item) => item.serial === select.value);
           if (found?.model) camera.model = found.model;
+          camera.driver = select.value ? (found?.kind || camera.driver || "realsense") : "realsense";
           if (select.value && !images[select.value]) void loadPreviews([select.value]);
         } else {
           camera.role = select.value;

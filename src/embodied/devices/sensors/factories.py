@@ -10,6 +10,16 @@ def realsense(*, options):
     )
 
 
+def uvc(*, options):
+    from .uvc import UvcCamera
+
+    return UvcCamera(
+        options["serial"], options.get("device"),
+        options["width"], options["height"], options["fps"],
+        model=options.get("model"),
+    )
+
+
 def synthetic(*, options):
     from .synthetic import SyntheticCamera
 

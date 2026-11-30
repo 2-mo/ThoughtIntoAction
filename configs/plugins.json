@@ -111,6 +111,14 @@
         "intrinsics"
       ]
     },
+    "uvc": {
+      "factory": "embodied.devices.sensors.client:SharedCamera",
+      "hardware": true,
+      "capabilities": [
+        "shared-service",
+        "rgb"
+      ]
+    },
     "synthetic": {
       "factory": "embodied.devices.sensors.synthetic:SyntheticCamera",
       "simulation_only": true,
@@ -127,6 +135,13 @@
       "capabilities": [
         "rgb",
         "intrinsics"
+      ]
+    },
+    "uvc": {
+      "factory": "embodied.devices.sensors.factories:uvc",
+      "hardware": true,
+      "capabilities": [
+        "rgb"
       ]
     },
     "synthetic": {

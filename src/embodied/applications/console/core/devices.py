@@ -197,6 +197,25 @@ def _realsense_devices() -> list[dict]:
     return found
 
 
+def _uvc_devices() -> list[dict]:
+    """V4L2 cameras that are not RealSense; the by-id link carries the USB serial."""
+    by_id = Path("/dev/v4l/by-id")
+    found = []
+    for link in sorted(by_id.glob("*-video-index0")):
+        try:
+            node = Path(os.path.realpath(link))
+            name = (Path("/sys/class/video4linux") / node.name / "name").read_text().strip()
+        except OSError:
+            continue
+        if "realsense" in name.lower():
+            continue  # The SDK driver owns those; listing them twice would be confusing.
+        serial = (link.name[len("usb-"):-len("-video-index0")]
+                  if link.name.startswith("usb-") else link.name)
+        found.append({"kind": "uvc", "name": name or link.name,
+                      "model": name or "UVC", "serial": serial, "device": str(link)})
+    return found
+
+
 def _can_adapters() -> tuple[list[dict], list[dict]]:
     adapters = []
     links = sorted(Path("/dev/serial/by-id").glob("usb-ARX_USB2CAN_*-if00")) if Path("/dev/serial/by-id").is_dir() else []
@@ -278,41 +297,29 @@ def _service_preview(serial: str) -> str | None:
 
 
 def _device_preview(serial: str) -> str:
-    """A one-shot frame straight from the device; cheap and short-lived."""
+    """A one-shot frame from the configured driver; cheap and short-lived."""
     import base64
+    from contextlib import closing, nullcontext
 
     import cv2
-    import numpy as np
-    import pyrealsense2 as rs
 
     from embodied.contracts.device_lease import DeviceLease
+    from embodied.contracts.registry import Registry
+    from embodied.core.project import load_config
 
-    # Resolving an unknown serial blocks inside the SDK, so refuse it up front:
-    # a stale placeholder in the config must not hang the request.
-    connected = {device.get_info(rs.camera_info.serial_number)
-                 for device in rs.context().query_devices()}
-    if serial not in connected:
-        raise RuntimeError("未检测到这台相机（序列号不在当前设备列表）")
-    lease = DeviceLease("camera:" + serial)
-    try:
-        configuration = rs.config()
-        configuration.enable_device(serial)
-        configuration.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
-        pipeline = rs.pipeline()
-        pipeline.start(configuration)
-        try:
-            color = None
-            for _ in range(3):
-                color = pipeline.wait_for_frames(2000).get_color_frame()
-                if color:
-                    break
-            if not color:
-                raise RuntimeError("没有取到画面")
-            image = np.asanyarray(color.get_data())
-        finally:
-            pipeline.stop()
-    finally:
-        lease.close()
+    entry = next((options for options in (load_config().get("cameras") or {}).values()
+                  if isinstance(options, dict) and options.get("serial") == serial), None) or {}
+    driver = entry.get("driver", "realsense")
+    registry = Registry()
+    spec = registry.spec("camera_device", driver)
+    options = {"enabled": False, "driver": driver, "serial": serial,
+               "width": entry.get("width") or 640,
+               "height": entry.get("height") or 480,
+               "fps": entry.get("fps") or 30, **entry}
+    lease = closing(DeviceLease("camera:" + serial)) if spec.hardware else nullcontext()
+    with lease:
+        with registry.create("camera_device", driver, options=options) as camera:
+            image = camera.read()["image"]
     ok, buffer = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
     if not ok:
         raise RuntimeError("画面编码失败")
@@ -326,7 +333,7 @@ def discover(force: bool = False) -> dict:
         return cached
     adapters, interfaces = _can_adapters()
     value = {
-        "cameras": _realsense_devices(),
+        "cameras": [*_realsense_devices(), *_uvc_devices()],
         "can_adapters": adapters,
         "can_interfaces": interfaces,
         "vendors": {name: {"label": spec["label"], "implemented": spec["implemented"],

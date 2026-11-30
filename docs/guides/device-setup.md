@@ -29,6 +29,14 @@
 - 相机 ID 必须匹配 `[a-z][a-z0-9_]*_rgb`，序列号不能重复（留空表示尚未分配）。
 - 每台臂最多一台腕部相机；`fixed` 相机不绑定臂。
 
+## USB（UVC）相机
+
+普通 USB 摄像头（V4L2）可以作为一台固定相机接入，与 RealSense 并列：
+
+- `driver = "uvc"`，`serial` 填 `/dev/v4l/by-id/` 里 `usb-<serial>-video-index0` 的中间段（例如 `icSpring_icspring_camera`），驱动按这个约定打开设备；也可以在 `configs/local.toml` 的同名相机下用 `device` 指定固定路径。
+- 只有 RGB，没有深度和 IMU；分辨率/帧率以配置为准，实际输出不一致时驱动会拒绝启动，不会把错尺寸录进数据集。
+- 总览页的「已探测设备」会列出非 RealSense 的 V4L2 相机；选中并保存后 `driver` 和相机 ID 会随条目保留。
+
 ## RealMan（RM65-BI）
 
 - 连接方式是以太网，不是 CAN：选 RealMan → 型号 RM65-BI → 填控制器 IP（`.19` / `.18`）。
