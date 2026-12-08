@@ -30,21 +30,39 @@ OUTPUTS = PROJECT_ROOT / "outputs/policy_remote"
 
 
 def _kernel_snapshot() -> dict:
-    """Live robot state while the run is going; empty when no kernel answers."""
+    """Live robot state while the run is going; empty when no kernel answers.
+
+    A dual-arm rig is two kernels behind one pair; reuse the console's merged
+    view so the caller sees 12 joints and both grippers instead of whichever
+    kernel happened to answer last.
+    """
     try:
-        runs = live_runs(RUNS)
-        if not runs:
-            return {"connected": False}
-        status = ControlClient(runs[-1]).status()
+        from embodied.applications.workstation.pair_state import active_pair
+        pair = active_pair()
+    except (OSError, ValueError, KeyError, TypeError):
+        pair = None
+    try:
+        if pair:
+            from embodied.applications.console.transport.system import pair_snapshot
+            status, _, _ = pair_snapshot(pair)
+        else:
+            runs = live_runs(RUNS)
+            if not runs:
+                return {"connected": False}
+            status = ControlClient(runs[-1]).status()
     except (OSError, EOFError, ValueError, KeyError, RuntimeError):
         return {"connected": False}
     return {
         "connected": True,
+        "pair": bool(status.get("pair")),
         "runtime_id": status.get("runtime_id"),
         "phase": status.get("phase"),
         "owner": (status.get("owner") or {}).get("source"),
         "q": status.get("q"),
+        "dq": status.get("dq"),
+        "gripper_width": status.get("gripper_width"),
         "gripper_widths": status.get("gripper_widths"),
+        "feedback_age_ms": status.get("feedback_age_ms"),
     }
 
 

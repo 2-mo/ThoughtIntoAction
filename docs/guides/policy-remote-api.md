@@ -45,9 +45,44 @@ curl http://<本机IP>:8000/api/v1/policy/remote
 | `progress.rejected` | 被内核拒绝的动作数（桌面平面、限位等） |
 | `progress.last_chunk_latency_ms` | 最近一次推理时延 |
 | `events` | 运行日志最近 20 条事件：`connected` / `chunk` / `rejected` |
-| `kernel` | 实时反馈：`phase`、控制权 `owner`、12 维关节 `q`、每臂夹爪 `gripper_widths` |
 | `run.directory` | 本次产物目录（`commands.jsonl`、`summary.json`） |
 | `run.summary` | 结束后才有：块数、命令数、拒绝数、结束原因 |
+
+### 实时反馈 `kernel`
+
+`kernel` 是内核反馈的实时状态：每次 `GET` 读一次当前值，不是推流；按自己需要的频率
+轮询即可，一般 1–10 Hz。
+
+```json
+"kernel": {
+  "connected": true,
+  "pair": false,
+  "runtime_id": "robot-59a2f04c155e",
+  "phase": "hold",
+  "owner": "policy",
+  "q":  [-0.006, 0.004, 1.569, -0.005, 1.572, -0.004],
+  "dq": [0.0, -0.002, 0.0, 0.0, 0.0, -0.001],
+  "gripper_width": 0.061,
+  "gripper_widths": null,
+  "feedback_age_ms": 11.8
+}
+```
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `connected` | bool | 内核是否在线；`false` 时只有这一个字段 |
+| `pair` | bool | 双臂是两个内核组成的一对时为 `true` |
+| `runtime_id` | str | 内核运行 ID，对应 `outputs/runtime/control/<ID>` |
+| `phase` | str | 控制阶段：`idle` / `hold` / `teleop` / `grasp` 等，故障时是原因文字 |
+| `owner` | str \| null | 当前控制权持有者（`policy`、遥操客户端等） |
+| `q` | float[] | 关节角，rad；单臂 6 维，双臂 12 维（先左后右） |
+| `dq` | float[] | 关节速度，rad/s；顺序与 `q` 一致 |
+| `gripper_width` | float \| null | 单臂夹爪开度，m |
+| `gripper_widths` | float[] \| null | 双臂每臂开度，m；单臂为 `null` |
+| `feedback_age_ms` | float | 最近一次电机反馈距今的毫秒数；持续增大说明内核卡住或掉线 |
+
+这些是内核的**反馈值**，不是策略下发的命令；要与画面严格对齐需要同一时刻取值，目前
+没有逐帧时间戳，轮询间隔就是对齐精度。
 
 轮询示例：
 

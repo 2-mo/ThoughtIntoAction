@@ -3,8 +3,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from embodied.applications.console.core import policy_remote
+from embodied.applications.console.transport import policy_remote as transport_remote
 
 
 class ConfigTests(unittest.TestCase):
@@ -66,6 +68,50 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(result["chunks"], 2)
         self.assertEqual(result["rejected"], 1)
         self.assertEqual(result["last_chunk_latency_ms"], 512.0)
+
+
+class KernelSnapshotTests(unittest.TestCase):
+    """`kernel` is what the caller polls for live feedback, so every field matters."""
+
+    def snapshot(self, status, pair=None):
+        client = mock.Mock()
+        client.return_value.status.return_value = status
+        with mock.patch.object(transport_remote, "live_runs", return_value=[Path("/run")]), \
+                mock.patch.object(transport_remote, "ControlClient", client), \
+                mock.patch("embodied.applications.workstation.pair_state.active_pair",
+                           return_value=pair):
+            return transport_remote._kernel_snapshot()
+
+    def test_single_arm_reports_velocity_and_gripper_width(self):
+        result = self.snapshot({
+            "runtime_id": "robot-1", "phase": "hold", "owner": {"source": "policy"},
+            "q": [0.1] * 6, "dq": [0.2] * 6, "gripper_width": 0.03,
+            "gripper_widths": None, "feedback_age_ms": 12.5,
+        })
+        self.assertEqual(result["q"], [0.1] * 6)
+        self.assertEqual(result["dq"], [0.2] * 6)
+        self.assertEqual(result["gripper_width"], 0.03)
+        self.assertEqual(result["feedback_age_ms"], 12.5)
+        self.assertEqual(result["owner"], "policy")
+        self.assertFalse(result["pair"])
+
+    def test_pair_uses_the_merged_two_kernel_view(self):
+        merged = {"pair": True, "runtime_id": "robot-pair", "phase": "hold", "owner": None,
+                  "q": [0.1] * 12, "dq": [0.0] * 12, "gripper_width": 0.02,
+                  "gripper_widths": [0.02, 0.04], "feedback_age_ms": 3.0}
+        with mock.patch("embodied.applications.console.transport.system.pair_snapshot",
+                        return_value=(merged, {}, [])) as pair_snapshot:
+            result = self.snapshot(merged, pair={"runs": {"left": "/l", "right": "/r"}})
+        pair_snapshot.assert_called_once()
+        self.assertTrue(result["pair"])
+        self.assertEqual(len(result["q"]), 12)
+        self.assertEqual(result["gripper_widths"], [0.02, 0.04])
+
+    def test_no_kernel_reports_disconnected(self):
+        with mock.patch.object(transport_remote, "live_runs", return_value=[]), \
+                mock.patch("embodied.applications.workstation.pair_state.active_pair",
+                           return_value=None):
+            self.assertEqual(transport_remote._kernel_snapshot(), {"connected": False})
 
 
 if __name__ == "__main__":
