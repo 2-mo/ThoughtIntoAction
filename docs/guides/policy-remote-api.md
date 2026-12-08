@@ -83,8 +83,7 @@ cap = cv2.VideoCapture("http://<本机IP>:8000/api/v1/collection/camera-stream/e
 ok, frame = cap.read()
 ```
 
-- `camera_id` 取自 `GET /api/v1/system/status` 的 `cameras`（如 `wrist_rgb`、`exterior_rgb`），
-  只请求策略实际使用的那几路。
+- `camera_id` 取自 `GET /api/v1/system/status` 的 `cameras`，只请求策略实际使用的那几路。
 - 单帧版本：`GET /api/v1/collection/camera-preview/<camera_id>.jpg`，响应头 `X-Frame-Age`
   给出帧龄，适合低频抓图的脚本。
 - 流参数固定：最长边 640、JPEG q70、≤30 fps，单路约 6–12 Mbps；只有彩色，没有深度。
@@ -92,6 +91,15 @@ ok, frame = cap.read()
 - 鉴权与其余接口一致：控制台以 `--token` 启动时加 `?token=<配对令牌>`，未设则不需要。
 - 这两个端点属于采集页的内部端点（`include_in_schema=False`），路径可能随版本调整；长期
   依赖前以本机实际版本为准。
+
+当前这台的三个相机（参数来自 总览 → 接入配置，换机器或改接入后以 `/api/v1/system/status`
+返回的 `cameras` 为准）：
+
+| camera_id | 标注 | 安装/绑定 | 型号 | 序列号 | 采集 | 推流 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `exterior_rgb` | 左腕相机（外部视角） | 固定 | D435 | 335522070264 | 640×480 @30 | 640×480 q70 ≤30 fps |
+| `wrist_rgb` | 腕部相机 | 左腕 arm1 | D435 | 342522073342 | 640×480 @30 | 640×480 q70 ≤30 fps |
+| `wrist_second_rgb` | 右腕相机 | 右腕 arm2 | D435 | 344322073237 | 640×480 @30 | 640×480 q70 ≤30 fps |
 
 ## 提前结束
 
