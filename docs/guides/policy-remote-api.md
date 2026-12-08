@@ -64,6 +64,35 @@ while True:
     time.sleep(1)
 ```
 
+## 运行中看画面（可选）
+
+推理期间相机服务由策略进程自己拉起（策略客户端用的是同一个共享相机服务），不需要另开
+采集页；看到的画面就是策略正在使用的那一帧。
+
+```bash
+# 浏览器直接打开，或终端里看
+ffplay -f mjpeg -framerate 30 'http://<本机IP>:8000/api/v1/collection/camera-stream/wrist_rgb.mjpeg'
+```
+
+脚本里取帧：
+
+```python
+import cv2
+cap = cv2.VideoCapture("http://<本机IP>:8000/api/v1/collection/camera-stream/exterior_rgb.mjpeg",
+                       cv2.CAP_FFMPEG)
+ok, frame = cap.read()
+```
+
+- `camera_id` 取自 `GET /api/v1/system/status` 的 `cameras`（如 `wrist_rgb`、`exterior_rgb`），
+  只请求策略实际使用的那几路。
+- 单帧版本：`GET /api/v1/collection/camera-preview/<camera_id>.jpg`，响应头 `X-Frame-Age`
+  给出帧龄，适合低频抓图的脚本。
+- 流参数固定：最长边 640、JPEG q70、≤30 fps，单路约 6–12 Mbps；只有彩色，没有深度。
+- 控制台与相机必须在同一台机器上（预览走本机 unix socket）。
+- 鉴权与其余接口一致：控制台以 `--token` 启动时加 `?token=<配对令牌>`，未设则不需要。
+- 这两个端点属于采集页的内部端点（`include_in_schema=False`），路径可能随版本调整；长期
+  依赖前以本机实际版本为准。
+
 ## 提前结束
 
 ```bash
